@@ -1,0 +1,22 @@
+# Relative data_root and output_root are resolved from the repository root.
+# manifest_path is relative to data_root. K1 publishes the final version and path.
+task: ripeness
+dataset_version: null
+data_root: data
+manifest_path: splits/ripeness.csv
+output_root: results
+model_architecture: efficientnet_b0
+input_resolution: 224
+split_seed: 42
+training_seeds: [42, 123, 3407]
+selection_metric: macro_f1
+max_training_duration_seconds: 14400
+training:
+  learning_rate: null
+  batch_size: null
+  epochs: null
+  optimizer: null
+  early_stopping: null
+  freeze_policy: null
+  augmentation: null
+  preprocessing: null

@@ -26,6 +26,7 @@ env/
 data/raw/
 data/interim/
 data/processed/
+data/splits/
 
 # Model weights
 checkpoints/
@@ -33,13 +34,16 @@ checkpoints/
 *.pth
 *.ckpt
 *.onnx
+*.safetensors
 
 # Experiment outputs
+/results/
 runs/
 wandb/
 outputs/
 logs/
 
 # Temporary files
+/.phase04/
 *.tmp
 *.log
