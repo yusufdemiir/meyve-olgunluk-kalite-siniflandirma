@@ -2,7 +2,7 @@
 
 Proje, muz görüntülerinde iki bağımsız ince taneli sınıflandırma görevi yürütür. `ripeness` olgunluğu, `quality` veri setindeki görüntü düzeyinde kalite etiketini tahmin eder. Her görev kendi veri seti, sınıf eşlemesi, modeli ve değerlendirmesiyle yürütülür. Geliştirme süresi hazırlıktan sonra 10 gündür.
 
-Repository ortak Python doğrulayıcıları, görev konfigürasyonları ve sentetik sözleşme testleri içerir. Veri hazırlama ve eğitim kodları sonraki aşamalarda geliştirilecektir. Python ve bağımlılık sürümleri Windows ve Google Colab ortamlarında doğrulama yapıldıktan sonra sabitlenecektir.
+Depoda ortak Python doğrulayıcıları, K1 veri hazırlama ve yükleme kodu ile K2 HSV/LBP + SVM ve CLIP zero-shot baseline kodu bulunur. K3 model eğitimi ve K4 açıklanabilirlik çalışmaları deney protokolünde tanımlanır.
 
 | Belge | İçerik |
 |---|---|
@@ -10,6 +10,7 @@ Repository ortak Python doğrulayıcıları, görev konfigürasyonları ve sente
 | [Proje gereksinimleri](docs/project-requirements.md) | Kapsam, kabul ölçütleri ve akademik teslim |
 | [Veri envanteri](data/README.md) | Kaynaklar, lisanslar, Drive erişimi ve önceki EDA |
 | [Veri hazırlama protokolü](docs/data-collection-protocol.md) | Bütünlük, temizleme, gruplama ve split |
+| [K1–K2 teslim ve kullanım rehberi](docs/reports/k1_k2_handoff.md) | Release dosyaları, görev manifestleri ve baseline durumları |
 | [Etiketleme rehberi](docs/labeling-guide.md) | Merkezi sınıf indeksleri ve şüpheli etiketler |
 | [Teknik sözleşmeler](docs/contracts.md) | Manifest, Dataset, tahmin, checkpoint ve deney kayıtları |
 | [Deney protokolü](docs/experiment_protocol.md) | Modeller, koşu matrisi, metrikler ve XAI |
