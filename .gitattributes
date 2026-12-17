@@ -1,0 +1,13 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.ipynb text eol=lf
+*.toml text eol=lf
+*.csv text eol=lf
+
+# Preserve exact published manifest bytes if stored in these locations.
+/data/manifests/** -text !eol
+/data/processed/**/*.csv -text !eol
+/data/splits/** -text !eol
+/tests/fixtures/platform_manifest.csv -text !eol

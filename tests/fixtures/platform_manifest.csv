@@ -1,0 +1,2 @@
+sample_id,task,dataset_id,relative_path,class_name,label,group_id,split,sha256
+p24-byte-check,ripeness,synthetic-byte-check,ripeness/held-out.png,Ripe,2,ripeness:byte-check,test,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
