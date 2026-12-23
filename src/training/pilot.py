@@ -6,6 +6,7 @@ import json
 import platform
 import subprocess
 import time
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +21,7 @@ from src.common.artifacts import (
     create_run_directory, validate_run_metadata, validate_run_outputs,
 )
 from src.common.config import load_config, validate_training_config
-from src.common.constants import REFERENCE_ARCHITECTURE, TASKS, get_class_mapping
+from src.common.constants import REFERENCE_ARCHITECTURE, TASKS, TRAINING_SEEDS, get_class_mapping
 from src.common.manifest import (
     get_split_records, load_manifest, validate_manifest, validate_manifest_files,
 )
@@ -38,7 +39,7 @@ from src.models.efficientnet import (
 QUALITY_HASH = "a83966a1c110e07032b02fefc5f1a2b1e62a5c5a3e6ff397ed02a753b7788b16"
 RIPENESS_HASH = "6cd8fa2902deae45d290b1e629f29491fd8ecaa57fc7dde327f0829794e23d18"
 MANIFEST_HASHES = {"quality": QUALITY_HASH, "ripeness": RIPENESS_HASH}
-PILOT_PROFILES = ("smoke", "reference", "lower_lr", "deeper")
+PILOT_PROFILES = ("smoke", "reference", "lower_lr", "deeper", "deep4")
 SEED = 42
 
 
@@ -48,7 +49,7 @@ def pilot_config(task: str = "quality", profile: str = "smoke", *, epochs: int |
         raise ValueError(f"Unknown pilot profile: {profile}")
     config = load_config(Path(__file__).resolve().parents[2] / f"configs/{task}.yaml")
     head_lr, backbone_lr = (0.0003, 0.00003) if profile == "lower_lr" else (0.001, 0.0001)
-    trainable_blocks = 2 if profile == "deeper" else 1
+    trainable_blocks = {"deeper": 2, "deep4": 4}.get(profile, 1)
     config["training"] = {
         "learning_rate": head_lr,
         "batch_size": 16,
@@ -63,6 +64,17 @@ def pilot_config(task: str = "quality", profile: str = "smoke", *, epochs: int |
         config["training"]["epochs"] = epochs
     validate_training_config(config)
     return config
+
+
+def balanced_class_weights(train_records, task: str) -> list[float]:
+    """Inverse-frequency class weights fitted exclusively on frozen train records."""
+    labels = list(get_class_mapping(task).values())
+    if any(row.task != task or row.split != "train" for row in train_records):
+        raise ValueError("Class weights must use only the selected task's train split")
+    counts = Counter(row.label for row in train_records)
+    if set(counts) != set(labels):
+        raise ValueError("Every class must be present in the train split")
+    return [len(train_records) / (len(labels) * counts[label]) for label in labels]
 
 
 def write_json(path: Path, value: dict) -> None:
@@ -99,7 +111,10 @@ def evaluate(model, loader, device, task):
 def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
               task: str = "quality", profile: str = "smoke",
               epochs: int | None = None,
+              seed: int = SEED, class_weighting: bool = False,
               expected_hash: str | None = None, pretrained: bool = True) -> Path:
+    if type(seed) is not int or seed not in TRAINING_SEEDS:
+        raise ValueError(f"Pilot seed must be one of {TRAINING_SEEDS}")
     config = pilot_config(task, profile, epochs=epochs)
     training = config["training"]
     manifest = resolve_under_root(data_root, config["manifest_path"])
@@ -111,27 +126,32 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
     train_records = get_split_records(records, task, "train")
     val_records = get_split_records(records, task, "val")
     validate_manifest_files(train_records + val_records, data_root)
-    seed_everything(SEED)
+    weight_values = balanced_class_weights(train_records, task) if class_weighting else None
+    seed_everything(seed)
     transform = make_preprocessing(training["preprocessing"])
     datasets = {
         split: TorchFruitDataset(
             manifest, data_root, task=task, split=split, image_transform=transform,
             random_hflip=training["augmentation"]["horizontal_flip_probability"] if split == "train" else 0,
-            seed=SEED,
+            seed=seed,
         )
         for split in ("train", "val")
     }
     loaders = {
-        split: make_torch_loader(ds, batch_size=training["batch_size"], shuffle=split == "train", seed=SEED)
+        split: make_torch_loader(ds, batch_size=training["batch_size"], shuffle=split == "train", seed=seed)
         for split, ds in datasets.items()
     }
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     run_dir = create_run_directory(results_root, task=task, model_name="efficientnet_b0_pilot")
-    metadata_config = dict(config, phase="pilot", pilot_profile=profile,
-                           pretrained_weights="IMAGENET1K_V1" if pretrained else "none")
+    metadata_config = dict(
+        config, phase="pilot", pilot_profile=profile,
+        pretrained_weights="IMAGENET1K_V1" if pretrained else "none",
+        training_loss={"name": "cross_entropy", "class_weighting": "balanced" if class_weighting else "none",
+                       "class_weights": weight_values},
+    )
     meta = {
         "schema_version": SCHEMA_VERSION, "run_id": run_dir.name,
-        "model_name": "efficientnet_b0_pilot", "task": task, "seed": SEED,
+        "model_name": "efficientnet_b0_pilot", "task": task, "seed": seed,
         "input_resolution": [config["input_resolution"]] * 2,
         "dataset_version": config["dataset_version"], "split_manifest_hash": manifest_hash,
         "git_commit": commit, "config": metadata_config, "training_duration_seconds": None,
@@ -152,6 +172,7 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
     print(f"Run: {run_dir} | train={len(train_records)}, val={len(val_records)} | {device}", flush=True)
     try:
         model = create_model(task, pretrained=pretrained).to(device)
+        loss_weights = torch.tensor(weight_values, dtype=torch.float32, device=device) if weight_values is not None else None
         trainable_blocks = training["freeze_policy"]["last_feature_blocks"]
         freeze_early_features(model, trainable_blocks)
         optimizer_cfg = training["optimizer"]
@@ -167,19 +188,22 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
                 datasets["train"].set_epoch(epoch)
                 enter_pilot_train_mode(model, trainable_blocks)
                 train_loss = 0.0
+                train_loss_weight = 0.0
                 for batch in loaders["train"]:
                     if time.monotonic() - start > config["max_training_duration_seconds"]:
                         raise TimeoutError("Training time limit")
                     labels = batch["label"].to(device)
                     optimizer.zero_grad(set_to_none=True)
                     logits = model(batch["image"].to(device))
-                    loss = nn.functional.cross_entropy(logits, labels)
+                    loss = nn.functional.cross_entropy(logits, labels, weight=loss_weights)
                     if not torch.isfinite(loss):
                         raise ValueError("Non-finite training loss")
                     loss.backward()
                     optimizer.step()
-                    train_loss += loss.item() * labels.numel()
-                train_loss /= len(train_records)
+                    batch_weight = labels.numel() if loss_weights is None else loss_weights[labels].sum().item()
+                    train_loss += loss.item() * batch_weight
+                    train_loss_weight += batch_weight
+                train_loss /= train_loss_weight
                 metrics, rows = evaluate(model, loaders["val"], device, task)
                 history.writerow([epoch, train_loss, metrics["loss"], metrics["macro_f1"], metrics["accuracy"]])
                 stream.flush()
@@ -197,7 +221,7 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
             "class_mapping": get_class_mapping(task), "state_dict_path": "checkpoint/model.pt",
             "state_dict_sha256": file_sha256(checkpoint_dir / "model.pt"),
             "input_resolution": meta["input_resolution"], "preprocessing_config": training["preprocessing"],
-            "training_seed": SEED, "best_epoch": best_epoch,
+            "training_seed": seed, "best_epoch": best_epoch,
             "validation_metric": {"name": "macro_f1", "value": best_score},
             "dataset_version": config["dataset_version"], "split_manifest_hash": manifest_hash,
             "git_commit": commit, "experiment_config": metadata_config,
@@ -242,13 +266,16 @@ def main() -> None:
     parser.add_argument("--task", choices=TASKS, default="quality")
     parser.add_argument("--profile", choices=PILOT_PROFILES, default="smoke")
     parser.add_argument("--epochs", type=int, help="Override the pilot epoch limit")
+    parser.add_argument("--seed", type=int, choices=TRAINING_SEEDS, default=SEED)
+    parser.add_argument("--class-weighting", action="store_true", help="Use balanced train-only class weights")
     args = parser.parse_args()
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA unavailable. In Colab select a GPU runtime.")
     if args.device == "mps" and not torch.backends.mps.is_available():
         parser.error("MPS unavailable.")
     run_pilot(args.data_root, args.results_root, torch.device(args.device),
-              task=args.task, profile=args.profile, epochs=args.epochs)
+              task=args.task, profile=args.profile, epochs=args.epochs,
+              seed=args.seed, class_weighting=args.class_weighting)
 
 
 if __name__ == "__main__":
