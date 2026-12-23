@@ -57,3 +57,15 @@ python -m src.training.pilot --task ripeness --profile deep4 --seed 123 --epochs
 ```
 
 `deep4` son dört özellik bloğunu, `deeper` son iki bloğu eğitir. Varsayılan loss ağırlıksız cross entropy'dir. `--class-weighting` seçeneği yalnız train sınıf frekanslarından hesaplanan dengeli ağırlıkları eğitim loss'una ekler. Validation loss her iki koşulda da ağırlıksızdır. `--seed` model eğitimi ve train artırmasını kontrol eder; K1 split değiştirilmez.
+
+## Nihai 12 koşu
+
+Nihai çalıştırıcı `configs/ripeness.yaml`, `configs/quality.yaml` ve `configs/ablation.yaml` içindeki çözümlenmiş eğitim ayarlarını kullanır. Her koşu bağımsız ImageNet ön ağırlıklarından başlar; üç olgunluk 224 px, üç kalite 224 px, üç kalite 128 px ve üç kalite 384 px koşusu oluşturulur. Çözünürlük değiştikçe preprocessing boyutu aynı çözünürlüğe ayarlanır. Test görüntüleri eğitim veya checkpoint seçimi için kullanılmaz.
+
+```bash
+python -m pytest -q tests/integration/test_k3_final.py tests/integration/test_k3_pilot.py
+python -m src.training.final --quality-data-root /path/to/quality-data \
+  --ripeness-data-root /path/to/ripeness-data --results-root results --device cuda
+```
+
+Mac GPU için `--device mps` kullanılır. Veri kökleri önceki `prepare_pilot_data` komutuyla hazırlanmış dondurulan train/validation dosyaları ve görev manifestini içermelidir. Sonuçlar `results/<task>/efficientnet_b0/<run_id>/` dizinleri altında tutulur. Her koşu doğrulandıktan sonra `results/k3_final_training_summary.json` güncellenir. Aynı commit, konfigürasyon, seed ve cihazla yeniden çalıştırmak doğrulanmış tamamlanmış koşuları tekrar eğitmez. Başarısız koşuların kayıtları saklanır. Eşzamanlı iki final çalıştırıcısını engelleyen `.k3-final-training.lock` dosyası normal tamamlanma veya yakalanan hata sonunda kaldırılır.
