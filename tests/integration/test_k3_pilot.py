@@ -10,7 +10,7 @@ from src.common.artifacts import validate_run_outputs
 from src.common.manifest import calculate_manifest_hash
 from src.common.predictions import load_predictions
 from src.models.efficientnet import create_model, enter_pilot_train_mode, freeze_early_features, load_checkpoint
-from src.training.pilot import run_pilot
+from src.training.pilot import pilot_config, run_pilot
 from tests.fixtures.synthetic import make_manifest, write_manifest
 
 
@@ -56,3 +56,12 @@ def test_deeper_pilot_freeze_and_train_mode():
     assert all(p.requires_grad for p in model.classifier.parameters())
     assert all(not block.training for block in model.features[:-2])
     assert all(block.training for block in model.features[-2:])
+
+
+def test_epoch_limit_changes_only_the_epoch_budget():
+    original = pilot_config("quality", "reference")
+    extended = pilot_config("quality", "reference", epochs=10)
+    original["training"]["epochs"] = 10
+    assert original == extended
+    with pytest.raises(ValueError):
+        pilot_config("quality", "reference", epochs=0)

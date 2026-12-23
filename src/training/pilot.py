@@ -42,7 +42,7 @@ PILOT_PROFILES = ("smoke", "reference", "lower_lr", "deeper")
 SEED = 42
 
 
-def pilot_config(task: str = "quality", profile: str = "smoke") -> dict:
+def pilot_config(task: str = "quality", profile: str = "smoke", *, epochs: int | None = None) -> dict:
     get_class_mapping(task)
     if profile not in PILOT_PROFILES:
         raise ValueError(f"Unknown pilot profile: {profile}")
@@ -59,6 +59,8 @@ def pilot_config(task: str = "quality", profile: str = "smoke") -> dict:
         "augmentation": {"horizontal_flip_probability": 0.5},
         "preprocessing": preprocessing_config(config["input_resolution"]),
     }
+    if epochs is not None:
+        config["training"]["epochs"] = epochs
     validate_training_config(config)
     return config
 
@@ -96,8 +98,9 @@ def evaluate(model, loader, device, task):
 
 def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
               task: str = "quality", profile: str = "smoke",
+              epochs: int | None = None,
               expected_hash: str | None = None, pretrained: bool = True) -> Path:
-    config = pilot_config(task, profile)
+    config = pilot_config(task, profile, epochs=epochs)
     training = config["training"]
     manifest = resolve_under_root(data_root, config["manifest_path"])
     manifest_hash = file_sha256(manifest)
@@ -238,13 +241,14 @@ def main() -> None:
     parser.add_argument("--device", choices=["cuda", "cpu", "mps"], default="cuda")
     parser.add_argument("--task", choices=TASKS, default="quality")
     parser.add_argument("--profile", choices=PILOT_PROFILES, default="smoke")
+    parser.add_argument("--epochs", type=int, help="Override the pilot epoch limit")
     args = parser.parse_args()
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA unavailable. In Colab select a GPU runtime.")
     if args.device == "mps" and not torch.backends.mps.is_available():
         parser.error("MPS unavailable.")
     run_pilot(args.data_root, args.results_root, torch.device(args.device),
-              task=args.task, profile=args.profile)
+              task=args.task, profile=args.profile, epochs=args.epochs)
 
 
 if __name__ == "__main__":
