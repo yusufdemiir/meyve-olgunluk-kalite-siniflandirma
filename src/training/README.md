@@ -3,3 +3,21 @@
 Pilotlar, train/validation döngüleri, checkpoint üretimi ve kalite ablasyonu.
 
 Ortak [sözleşme](../../docs/contracts.md) ve [Python arayüzleri](../common/interfaces.py) kullanılır.
+
+## İlk pilot: kalite, 224 px
+
+[Colab notebook](../../notebooks/P24_K3_Pilot.ipynb) donanım doğrulamasını, K1 veri hazırlığını, sentetik kontrolü, eğitimi, validation sonuçlarını ve checkpoint teslimini adım adım gösterir.
+
+Pilot, K1'in dondurduğu `k1-candidate-v1` sürümüyle çalışır. Test görüntüleri pilot için açılmaz. EfficientNet-B0 ImageNet ön ağırlıklarıyla başlatılır. İki epoch boyunca son özellik katmanı (öğrenme oranı 0.0001) ve yeni sınıflandırıcı (0.001) AdamW ile eğitilir; diğer özellik katmanları ve BatchNorm istatistikleri dondurulur. Batch boyutu 16, seed 42. Yalnız train'de %50 yatay çevirme uygulanır. Görüntüler RGB ve en-boy oranı korunmuş gri padding ile 224×224 boyuta getirilerek ImageNet kanal ortalaması ve standart sapmasıyla normalize edilir.
+
+En yüksek validation Macro F1 checkpoint'i seçilir; eşitlikte ilk epoch alınır. K4 için ağırlık hash'i ve yeniden yükleme kontrolüyle birlikte `checkpoint/metadata.json` ve `predictions_val.csv` oluşturulur. Pilot değerleri nihai ayar önerisi değildir.
+
+Notebook dışında çalıştırmak için (GPU ortamında, repo kökünden):
+
+```bash
+python -m pytest -q tests/integration/test_k3_pilot.py
+python -m src.training.prepare_pilot_data --archive /path/to/K1_paylasim.zip --data-root /path/to/new-data
+python -m src.training.pilot --data-root /path/to/new-data --device cuda
+```
+
+Her koşunun çıktısı ayrı bir `results/quality/efficientnet_b0_pilot/<run_id>/` klasöründedir. Colab'da bu klasörün ZIP'i indirilebilir. Eğitim sonucu olarak yalnız tamamlanmış gerçek koşular değerlendirilir.

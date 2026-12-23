@@ -1,0 +1,234 @@
+"""First K3 pilot: frozen K1 quality data, EfficientNet-B0, train/validation only."""
+
+import argparse
+import csv
+import json
+import platform
+import subprocess
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torchvision
+import yaml
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
+from torch import nn
+
+from src.common._validation import file_sha256
+from src.common.artifacts import (
+    create_run_directory, validate_run_metadata, validate_run_outputs,
+)
+from src.common.config import load_config, validate_training_config
+from src.common.constants import REFERENCE_ARCHITECTURE, get_class_mapping
+from src.common.manifest import (
+    get_split_records, load_manifest, validate_manifest, validate_manifest_files,
+)
+from src.common.paths import resolve_under_root
+from src.common.predictions import match_predictions, save_predictions
+from src.common.reproducibility import seed_everything
+from src.common.schemas import SCHEMA_VERSION, PredictionRecord
+from src.data.k1.torch_dataset import TorchFruitDataset, make_torch_loader
+from src.models.efficientnet import (
+    create_model, enter_pilot_train_mode, freeze_early_features,
+    load_checkpoint, make_preprocessing, preprocessing_config,
+)
+
+
+QUALITY_HASH = "a83966a1c110e07032b02fefc5f1a2b1e62a5c5a3e6ff397ed02a753b7788b16"
+SEED = 42
+
+
+def pilot_config() -> dict:
+    config = load_config(Path(__file__).resolve().parents[2] / "configs/quality.yaml")
+    config["training"] = {
+        "learning_rate": 0.001,
+        "batch_size": 16,
+        "epochs": 2,
+        "optimizer": {"name": "AdamW", "backbone_lr": 0.0001, "weight_decay": 0.0001},
+        "early_stopping": {"enabled": False},
+        "freeze_policy": {"trainable": ["features.last", "classifier"]},
+        "augmentation": {"horizontal_flip_probability": 0.5},
+        "preprocessing": preprocessing_config(config["input_resolution"]),
+    }
+    validate_training_config(config)
+    return config
+
+
+def write_json(path: Path, value: dict) -> None:
+    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+
+def evaluate(model, loader, device, task):
+    model.eval()
+    rows = []
+    loss_sum = 0.0
+    with torch.inference_mode():
+        for batch in loader:
+            labels = batch["label"].to(device)
+            logits = model(batch["image"].to(device))
+            loss_sum += nn.functional.cross_entropy(logits, labels, reduction="sum").item()
+            probabilities = logits.cpu().double().softmax(dim=1).tolist()
+            for sample_id, label, values in zip(batch["sample_id"], labels.tolist(), probabilities):
+                pred = values.index(max(values))
+                rows.append(PredictionRecord(
+                    sample_id, task, "val", label, pred, values[pred], tuple(values),
+                ))
+    labels = list(get_class_mapping(task).values())
+    y_true = [row.y_true for row in rows]
+    y_pred = [row.y_pred for row in rows]
+    metrics = {
+        "loss": loss_sum / len(rows),
+        "macro_f1": float(f1_score(y_true, y_pred, labels=labels, average="macro", zero_division=0)),
+        "accuracy": float(accuracy_score(y_true, y_pred)),
+        "confusion_matrix": confusion_matrix(y_true, y_pred, labels=labels).tolist(),
+    }
+    return metrics, rows
+
+
+def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
+              expected_hash: str = QUALITY_HASH, pretrained: bool = True) -> Path:
+    config = pilot_config()
+    task = config["task"]
+    training = config["training"]
+    manifest = resolve_under_root(data_root, config["manifest_path"])
+    manifest_hash = file_sha256(manifest)
+    if manifest_hash != expected_hash:
+        raise ValueError("K1 quality manifest hash mismatch")
+    records = load_manifest(manifest)
+    validate_manifest(records, final=True)
+    train_records = get_split_records(records, task, "train")
+    val_records = get_split_records(records, task, "val")
+    validate_manifest_files(train_records + val_records, data_root)
+    seed_everything(SEED)
+    transform = make_preprocessing(training["preprocessing"])
+    datasets = {
+        split: TorchFruitDataset(
+            manifest, data_root, task=task, split=split, image_transform=transform,
+            random_hflip=training["augmentation"]["horizontal_flip_probability"] if split == "train" else 0,
+            seed=SEED,
+        )
+        for split in ("train", "val")
+    }
+    loaders = {
+        split: make_torch_loader(ds, batch_size=training["batch_size"], shuffle=split == "train", seed=SEED)
+        for split, ds in datasets.items()
+    }
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    run_dir = create_run_directory(results_root, task=task, model_name="efficientnet_b0_pilot")
+    metadata_config = dict(config, phase="pilot", pretrained_weights="IMAGENET1K_V1" if pretrained else "none")
+    meta = {
+        "schema_version": SCHEMA_VERSION, "run_id": run_dir.name,
+        "model_name": "efficientnet_b0_pilot", "task": task, "seed": SEED,
+        "input_resolution": [config["input_resolution"]] * 2,
+        "dataset_version": config["dataset_version"], "split_manifest_hash": manifest_hash,
+        "git_commit": commit, "config": metadata_config, "training_duration_seconds": None,
+        "hardware": {"device": str(device), "name": torch.cuda.get_device_name(device) if device.type == "cuda" else platform.machine()},
+        "python_version": platform.python_version(),
+        "library_versions": {"torch": str(torch.__version__), "torchvision": str(torchvision.__version__),
+                             "numpy": str(np.__version__)},
+        "validation_metrics": None, "test_metrics": None, "checkpoint_path": None,
+        "prediction_paths": {}, "test_protocol_frozen": False, "status": "running",
+        "status_detail": None,
+    }
+    validate_run_metadata(meta)
+    write_json(run_dir / "run.json", meta)
+    (run_dir / "config.yaml").write_text(yaml.safe_dump(metadata_config, sort_keys=False))
+    checkpoint_dir = run_dir / "checkpoint"
+    checkpoint_dir.mkdir()
+    start = time.monotonic()
+    print(f"Run: {run_dir} | train={len(train_records)}, val={len(val_records)} | {device}", flush=True)
+    try:
+        model = create_model(task, pretrained=pretrained).to(device)
+        freeze_early_features(model)
+        optimizer_cfg = training["optimizer"]
+        optimizer = torch.optim.AdamW([
+            {"params": model.features[-1].parameters(), "lr": optimizer_cfg["backbone_lr"]},
+            {"params": model.classifier.parameters(), "lr": training["learning_rate"]},
+        ], weight_decay=optimizer_cfg["weight_decay"])
+        best_score = -1.0
+        with (run_dir / "training_history.csv").open("w", newline="") as stream:
+            history = csv.writer(stream)
+            history.writerow(["epoch", "train_loss", "val_loss", "val_macro_f1", "val_accuracy"])
+            for epoch in range(1, training["epochs"] + 1):
+                datasets["train"].set_epoch(epoch)
+                enter_pilot_train_mode(model)
+                train_loss = 0.0
+                for batch in loaders["train"]:
+                    if time.monotonic() - start > config["max_training_duration_seconds"]:
+                        raise TimeoutError("Training time limit")
+                    labels = batch["label"].to(device)
+                    optimizer.zero_grad(set_to_none=True)
+                    logits = model(batch["image"].to(device))
+                    loss = nn.functional.cross_entropy(logits, labels)
+                    if not torch.isfinite(loss):
+                        raise ValueError("Non-finite training loss")
+                    loss.backward()
+                    optimizer.step()
+                    train_loss += loss.item() * labels.numel()
+                train_loss /= len(train_records)
+                metrics, rows = evaluate(model, loaders["val"], device, task)
+                history.writerow([epoch, train_loss, metrics["loss"], metrics["macro_f1"], metrics["accuracy"]])
+                stream.flush()
+                print(f"Epoch {epoch}: train_loss={train_loss:.4f}, val_loss={metrics['loss']:.4f}, "
+                      f"val_macro_f1={metrics['macro_f1']:.4f}, val_accuracy={metrics['accuracy']:.4f}", flush=True)
+                if metrics["macro_f1"] > best_score:
+                    best_score, best_epoch, best_rows, best_metrics = metrics["macro_f1"], epoch, rows, metrics
+                    torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, checkpoint_dir / "model.pt")
+        checkpoint = {
+            "schema_version": SCHEMA_VERSION, "task": task, "architecture": REFERENCE_ARCHITECTURE,
+            "class_mapping": get_class_mapping(task), "state_dict_path": "checkpoint/model.pt",
+            "state_dict_sha256": file_sha256(checkpoint_dir / "model.pt"),
+            "input_resolution": meta["input_resolution"], "preprocessing_config": training["preprocessing"],
+            "training_seed": SEED, "best_epoch": best_epoch,
+            "validation_metric": {"name": "macro_f1", "value": best_score},
+            "dataset_version": config["dataset_version"], "split_manifest_hash": manifest_hash,
+            "git_commit": commit, "experiment_config": metadata_config,
+        }
+        write_json(checkpoint_dir / "metadata.json", checkpoint)
+        restored, _ = load_checkpoint(run_dir)
+        _, restored_rows = evaluate(restored.to(device), loaders["val"], device, task)
+        if [(r.sample_id, r.y_pred) for r in best_rows] != [(r.sample_id, r.y_pred) for r in restored_rows]:
+            raise ValueError("Reloaded checkpoint changed validation predictions")
+        np.testing.assert_allclose(
+            [r.probabilities for r in best_rows], [r.probabilities for r in restored_rows],
+            rtol=1e-4, atol=1e-6,
+        )
+        match_predictions(records, best_rows, task=task, split="val")
+        save_predictions(run_dir / "predictions_val.csv", best_rows)
+        write_json(run_dir / "metrics.json", best_metrics | {"best_epoch": best_epoch, "checkpoint_reload_verified": True})
+        meta.update(
+            validation_metrics=best_metrics, checkpoint_path="checkpoint/metadata.json",
+            prediction_paths={"val": "predictions_val.csv"}, status="completed",
+            training_duration_seconds=time.monotonic() - start,
+        )
+        validate_run_outputs(meta, run_dir)
+        write_json(run_dir / "run.json", meta)
+        print(f"Completed: {run_dir}", flush=True)
+    except (Exception, KeyboardInterrupt) as exc:
+        meta.update(
+            status="interrupted" if isinstance(exc, (TimeoutError, KeyboardInterrupt)) else "failed",
+            status_detail=type(exc).__name__,
+            training_duration_seconds=time.monotonic() - start,
+            validation_metrics=None, checkpoint_path=None, prediction_paths={},
+        )
+        write_json(run_dir / "run.json", meta)
+        raise
+    return run_dir
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-root", type=Path, required=True)
+    parser.add_argument("--results-root", type=Path, default=Path("results"))
+    parser.add_argument("--device", choices=["cuda", "cpu", "mps"], default="cuda")
+    args = parser.parse_args()
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA unavailable. In Colab select a GPU runtime.")
+    if args.device == "mps" and not torch.backends.mps.is_available():
+        parser.error("MPS unavailable.")
+    run_pilot(args.data_root, args.results_root, torch.device(args.device))
+
+
+if __name__ == "__main__":
+    main()
