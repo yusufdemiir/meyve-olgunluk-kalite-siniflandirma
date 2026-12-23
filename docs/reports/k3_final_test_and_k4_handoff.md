@@ -77,6 +77,8 @@ Kalite referansında 167/169 doğru tahmin ölçüldü. Sınıflandırma başar�
 
 ## 6. K4 teslim içeriği ve doğrulama
 
+Teslim ZIP'i ve SHA-256 doğrulama dosyası [k3-test-v1 GitHub release'inde](https://github.com/yusufdemiir/meyve-olgunluk-kalite-siniflandirma/releases/tag/k3-test-v1) dağıtılır. ZIP'in SHA-256 değeri `41f70e67fc4aa27ceb1d24b92cda7a4388db7c767f8a8098f5aca465281e12e4` ve boyutu 181515231 bayttır. Repo kökünde `results/` altına açıldığında koşular mevcut artefakt yerleşimine uygun dizinlerde bulunur.
+
 `k3-k4-final-handoff.zip` paketinde aşağıdakiler yer alır.
 
 - 12 run dizini: checkpoint ağırlığı, checkpoint metadata, config, training history, validation ve test tahmin CSV'leri, validation ve test metrikleri, tamamlanmış run metadata'sı.
@@ -99,4 +101,4 @@ python -c 'from pathlib import Path; from src.training.final_test import prepare
 
 Ardından `k3_k4_xai_samples.csv` içindeki `relative_path` ve `sha256` alanları bu veri kökünde kullanılabilir. Leke anotasyonunu hazırlayan kişi, model tahminlerine erişmeden örnek listesini ve orijinal RGB görüntüleri kullanır.
 
-K3'ün model eğitimi, test tahmini, kendi metrik kontrolü ve K4 model/artefakt teslimi tamamlandı. K4'ün leke anotasyonu, Grad-CAM, maskeleme ve K2 ile ortak karşılaştırması ilgili rolün devam eden işleridir.
+K3'ün model eğitimi, test tahmini, kendi metrik kontrolü ve K4 model/artefakt teslimi tamamlandı. K4'ün leke anotasyonu, Grad-CAM, maskeleme ve K2 ile ortak karşılaştırması ilgili rolün devam eden işleridir. K2'nin `k2-model-v1` release paketinde validation tahminleri bulunur; `predictions_test.csv` dosyası bulunmadığı doğrulandı. Ortak nihai karşılaştırma için K2'nin dondurulan seçimlerle üretilen test tahminleri ve metadata teslimi gereklidir.

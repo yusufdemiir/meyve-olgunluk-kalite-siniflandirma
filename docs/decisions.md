@@ -30,7 +30,11 @@ Kabul edilen veri sınırlılıkları:
 
 K2 mevcut koşularında kaynak birleşik manifesti kullanır. K3 ve K4 ortak arayüz için yukarıdaki görev CSV'lerini kullanır. Tüm yöntemler aynı örnekleri ve split'leri tüketir. CSV'lerin hash'leri deney başlamadan doğrulanır. Split değişikliği, dışlanan örneklerin geri alınması veya ortak çalışma görüntülerinin değiştirilmesi yeni veri sürümü ve ekip onayı gerektirir.
 
-K1 veri kabulü tamamlanmıştır. Bu karar K2'nin nihai test çıktılarının doğrulandığı, K3 pilot parametrelerinin veya K4 XAI protokolünün tamamlandığı anlamına gelmez. Her rolün kalan deney çalışmaları görev planına göre ilerler.
+K1 veri kabulü tamamlanmıştır. K2'nin nihai test tesliminin doğrulaması açıktır. K3 ve K4 için sonraki kararlar aşağıda kayıtlıdır.
+
+## APPROVED — K3 nihai test ve K4 XAI protokolü
+
+Proje sorumlusu ekip adına [test ve XAI protokolünü](reports/k3_test_protocol.json) onayladı. K3, 12 modelin checkpoint, validation tahmini ve konfigürasyon hash'lerini [dondurma kaydında](reports/k3_test_freeze.json) sakladı. Model ve referans seçimleri validation sonuçlarıyla yapıldı. K4, önceden belirlenen 70 test örneği ve onaylı Grad-CAM/maskeleme kurallarını kullanır.
 
 ## Görev tanımında sabit hükümler
 
@@ -45,6 +49,7 @@ K1 veri kabulü tamamlanmıştır. Bu karar K2'nin nihai test çıktılarının 
 | Arşiv bütünlüğü ve veri envanteri | İki arşivin MD5'i önceki Colab çalışmasında doğrulandı. Olgunlukta 1960, kalitede 1203 muz ve ayrı 545 guava sayıldı. Çözünürlükler, sınıf dağılımları ve kapsam [veri envanterinde](../data/README.md) kayıtlıdır. |
 | Olgunluk tekrar/grup analizi | Bozuk görüntü ve birebir tekrar bulunmadı. 490 dört açılı aday, 165 çeşit-numara adayı, bunların içinde dört evre boyunca ortak numaralı 85 aday görüldü. Çeşit-numara + pHash 0 kuralı 163 aday grup ve en büyük 28 görüntülük grup üretti. Toplu pHash ≤6 birleştirmesi 1784 görüntüyü tek gruba bağladı. |
 | Kalite tekrar/grup analizi | Bozuk görüntü bulunmadı. Farklı sınıflı 38 birebir çift saptandı. Dışlama sonrası öngörü 1127 kalite görüntüsü. pHash ≤6 incelemesinde 1011 grup, en büyük grupta 9 görüntü görüldü. Şüpheli farklı etiketli çift [veri protokolünde](data-collection-protocol.md) kayıtlıdır. |
+| K3 eğitim ve test | Colab/CUDA [kalite pilotunda](reports/k3_first_quality_pilot.md) doğrulandı. Validation pilotlarıyla parametreler belirlendi; 12 nihai eğitim ve test koşusu tamamlandı. 2.397 test tahmini manifestle eşleştirildi ve metrikler yeniden hesaplandı. [Nihai test ve teslim raporu](reports/k3_final_test_and_k4_handoff.md) |
 
 ## PROPOSED
 
@@ -58,17 +63,14 @@ K1 veri kabulü tamamlanmıştır. Bu karar K2'nin nihai test çıktılarının 
 
 | Sorumlu | Doğrulanacak konu |
 |---|---|
-| K3 | Dondurulan çalışma görüntülerinde en-boy oranı koruyan kare girdi, padding ve model ön işleme ayrıntılarının pilotla doğrulanması. |
 | K2 | [Seçilen SVM ve CLIP validation koşuları](reports/k2_experiment_protocol.md) mevcut. Nihai test çıktılarının teslimi ve doğrulaması açık. Test verisi seçim için kullanılmaz. |
-| K3 | Validation pilotlarıyla öğrenme oranı, batch size, optimizer, epoch, early stopping, katman dondurma ve koşunun dört saat içinde tamamlanabilirliği. |
-| K4 | Leke anotasyonu örneklem büyüklüğü, örnek seçim kuralı, maskeleme ve güven değişimi ölçümü. |
-| K3 | Gerçek geliştirme sırasında Colab/CUDA ortamını, PyTorch/Torchvision uyumunu ve güvenli checkpoint yüklemeyi doğrular. Colab henüz doğrulanmadı. |
+| K4 | Onaylı protokole göre leke anotasyonu, Grad-CAM, maskeleme, güven değişimi ölçümü ve ortak model karşılaştırması. |
 | Her geliştirici | Kendi görevine özgü bağımlılıklarını kullanacağı ortamda doğrular. |
 
 ## Phase 03 entegrasyon notları
 
 - **PROPOSED** — Phase 04, önceki yerleşim önerilerini `results/{task}/{model_name}/{run_id}/` ve aynı run içindeki `checkpoint/` ile birleştirdi. JSON v2 yolları run dizinine göre yorumlanır. Kod ve sentetik testler bu standardı uygular. Ekip onayı bekleniyor. [Artefakt yerleşimi](contracts.md)
 - **APPROVED** — K1 veri dondurma teslimi tamamlandı. Roadmap'teki sonraki aşamalar [teslim bağımlılıklarında](task_assignments.md) tanımlıdır.
-- **PENDING_VALIDATION** — YAML planlarındaki veri sürümü `k1-candidate-v1` olarak belirlenmiştir. Pilot parametreleri `null` durumundadır ve gerçek eğitimden önce çözülmelidir. İki platformda aynı dondurulmuş manifest hash'ini ve seçilecek güvenli checkpoint yükleyicisini doğrulayın.
+- **VERIFIED** — K3 nihai eğitim ayarları validation pilotlarıyla belirlendi, dondurulmuş manifestler ve güvenli checkpoint yükleme ile 12 koşunun sonuçları doğrulandı. [Nihai eğitim raporu](reports/k3_final_training_results.md) ve [test raporu](reports/k3_final_test_and_k4_handoff.md).
 - **PROPOSED** — Windows CPU ve Colab GPU için kurulum/constraints kayıtlarını ayrı tutun. K2, CLIP/LBP bağımlılıklarını kendi ortamında doğrular. [Ortam doğrulaması](foundation-validation.md)
 - Ortak OpenCV sağlayıcısı `opencv-python-headless`. [Ortam doğrulaması](foundation-validation.md)

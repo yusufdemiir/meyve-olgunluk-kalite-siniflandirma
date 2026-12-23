@@ -21,7 +21,7 @@ Ortak requirements dosyasındaki tek OpenCV sağlayıcısı `opencv-python-headl
 
 ## Snapshot ve Colab
 
-Gerçek Colab/CUDA ortamı henüz doğrulanmadı. K3 bunu model ve eğitim geliştirmesi sırasında yapacak. Her geliştirici kendi görevine özgü bağımlılıkları kullanacağı ortamda doğrular.
+K3 gerçek Colab/CUDA ortamında T4 GPU ile [ilk kalite pilotunu](reports/k3_first_quality_pilot.md) doğruladı. Her geliştirici kendi görevine özgü bağımlılıkları kullanacağı ortamda doğrular. Aşağıdaki snapshot prosedürü ortak altyapı notebook'unu ayrıca doğrulamak için kullanılabilir.
 
 1. Repository kökünden `& .\.venv\Scripts\python.exe -I scripts/create_foundation_snapshot.py` çalıştırın. Varsayılan hedef `.phase04/P24_04_Foundation_Snapshot.zip`. Yeni snapshot için `--output` ile kullanılmamış bir hedef seçilebilir.
 2. ZIP ile birlikte dosya başına SHA-256 içeren `.files.json` ve ZIP özeti içeren `.sha256` çıkar. Snapshot, Git'in takip ettiği ve ignore edilmeyen çalışma ağacı dosyalarından Phase 04 için seçilmiş bir izin listesi kullanır. Gerekli untracked kaynak ve testler buna dahildir. `git_head` başlangıç commit'ini belirtir. ZIP envanteri çalışma ağacının gerçek baytlarını tanımlar.
