@@ -9,7 +9,7 @@ pytest.importorskip("sklearn")
 from src.common.artifacts import validate_run_outputs
 from src.common.manifest import calculate_manifest_hash
 from src.common.predictions import load_predictions
-from src.models.efficientnet import create_model, load_checkpoint
+from src.models.efficientnet import create_model, enter_pilot_train_mode, freeze_early_features, load_checkpoint
 from src.training.pilot import run_pilot
 from tests.fixtures.synthetic import make_manifest, write_manifest
 
@@ -20,11 +20,12 @@ def test_efficientnet_task_heads():
         assert model.classifier[1].out_features == count
 
 
-def test_pilot_synthetic_train_val_checkpoint(tmp_path):
+@pytest.mark.parametrize(("task", "count"), [("quality", 3), ("ripeness", 4)])
+def test_pilot_synthetic_train_val_checkpoint(tmp_path, task, count):
     data = tmp_path / "data"
-    manifest = data / "splits/quality.csv"
+    manifest = data / "splits" / f"{task}.csv"
     manifest.parent.mkdir(parents=True)
-    records = make_manifest(data, "quality")
+    records = make_manifest(data, task)
     write_manifest(manifest, records)
     # The pipeline must not even need the test images on disk.
     for row in records:
@@ -33,14 +34,25 @@ def test_pilot_synthetic_train_val_checkpoint(tmp_path):
     torch.set_num_threads(2)
     run_dir = run_pilot(
         data, tmp_path / "results", torch.device("cpu"),
-        expected_hash=calculate_manifest_hash(manifest), pretrained=False,
+        task=task, expected_hash=calculate_manifest_hash(manifest), pretrained=False,
     )
     run = json.loads((run_dir / "run.json").read_text())
     validate_run_outputs(run, run_dir)
     assert run["status"] == "completed"
     assert run["test_metrics"] is None
     assert run["prediction_paths"] == {"val": "predictions_val.csv"}
-    assert len(load_predictions(run_dir / "predictions_val.csv")) == 3
+    assert len(load_predictions(run_dir / "predictions_val.csv")) == count
     _, checkpoint = load_checkpoint(run_dir)
     assert checkpoint["best_epoch"] in (1, 2)
     assert json.loads((run_dir / "metrics.json").read_text())["checkpoint_reload_verified"]
+
+
+def test_deeper_pilot_freeze_and_train_mode():
+    model = create_model("quality", pretrained=False)
+    freeze_early_features(model, 2)
+    enter_pilot_train_mode(model, 2)
+    assert not any(p.requires_grad for p in model.features[:-2].parameters())
+    assert all(p.requires_grad for p in model.features[-2:].parameters())
+    assert all(p.requires_grad for p in model.classifier.parameters())
+    assert all(not block.training for block in model.features[:-2])
+    assert all(block.training for block in model.features[-2:])

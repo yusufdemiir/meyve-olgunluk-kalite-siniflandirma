@@ -37,15 +37,18 @@ def create_model(task: str, *, pretrained: bool = True) -> nn.Module:
     return model
 
 
-def freeze_early_features(model: nn.Module) -> None:
-    """Train the last feature stage and classifier during the first pilot."""
-    model.features[:-1].requires_grad_(False)
+def freeze_early_features(model: nn.Module, trainable_blocks: int = 1) -> None:
+    """Train the last feature blocks and classifier; freeze the preceding ones."""
+    if type(trainable_blocks) is not int or not 1 <= trainable_blocks <= len(model.features):
+        raise ValueError("Invalid number of trainable feature blocks")
+    model.features.requires_grad_(False)
+    model.features[-trainable_blocks:].requires_grad_(True)
 
 
-def enter_pilot_train_mode(model: nn.Module) -> None:
+def enter_pilot_train_mode(model: nn.Module, trainable_blocks: int = 1) -> None:
     model.train()
     # Keep frozen BatchNorm running statistics unchanged as well as parameters.
-    model.features[:-1].eval()
+    model.features[:-trainable_blocks].eval()
 
 
 def load_checkpoint(run_dir: Path) -> tuple[nn.Module, dict]:

@@ -1,4 +1,4 @@
-"""First K3 pilot: frozen K1 quality data, EfficientNet-B0, train/validation only."""
+"""K3 EfficientNet-B0 pilots on frozen K1 train/validation data."""
 
 import argparse
 import csv
@@ -20,7 +20,7 @@ from src.common.artifacts import (
     create_run_directory, validate_run_metadata, validate_run_outputs,
 )
 from src.common.config import load_config, validate_training_config
-from src.common.constants import REFERENCE_ARCHITECTURE, get_class_mapping
+from src.common.constants import REFERENCE_ARCHITECTURE, TASKS, get_class_mapping
 from src.common.manifest import (
     get_split_records, load_manifest, validate_manifest, validate_manifest_files,
 )
@@ -36,18 +36,26 @@ from src.models.efficientnet import (
 
 
 QUALITY_HASH = "a83966a1c110e07032b02fefc5f1a2b1e62a5c5a3e6ff397ed02a753b7788b16"
+RIPENESS_HASH = "6cd8fa2902deae45d290b1e629f29491fd8ecaa57fc7dde327f0829794e23d18"
+MANIFEST_HASHES = {"quality": QUALITY_HASH, "ripeness": RIPENESS_HASH}
+PILOT_PROFILES = ("smoke", "reference", "lower_lr", "deeper")
 SEED = 42
 
 
-def pilot_config() -> dict:
-    config = load_config(Path(__file__).resolve().parents[2] / "configs/quality.yaml")
+def pilot_config(task: str = "quality", profile: str = "smoke") -> dict:
+    get_class_mapping(task)
+    if profile not in PILOT_PROFILES:
+        raise ValueError(f"Unknown pilot profile: {profile}")
+    config = load_config(Path(__file__).resolve().parents[2] / f"configs/{task}.yaml")
+    head_lr, backbone_lr = (0.0003, 0.00003) if profile == "lower_lr" else (0.001, 0.0001)
+    trainable_blocks = 2 if profile == "deeper" else 1
     config["training"] = {
-        "learning_rate": 0.001,
+        "learning_rate": head_lr,
         "batch_size": 16,
-        "epochs": 2,
-        "optimizer": {"name": "AdamW", "backbone_lr": 0.0001, "weight_decay": 0.0001},
-        "early_stopping": {"enabled": False},
-        "freeze_policy": {"trainable": ["features.last", "classifier"]},
+        "epochs": 2 if profile == "smoke" else 6,
+        "optimizer": {"name": "AdamW", "backbone_lr": backbone_lr, "weight_decay": 0.0001},
+        "early_stopping": {"enabled": False} if profile == "smoke" else {"enabled": True, "patience": 3},
+        "freeze_policy": {"last_feature_blocks": trainable_blocks, "train_classifier": True},
         "augmentation": {"horizontal_flip_probability": 0.5},
         "preprocessing": preprocessing_config(config["input_resolution"]),
     }
@@ -87,14 +95,14 @@ def evaluate(model, loader, device, task):
 
 
 def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
-              expected_hash: str = QUALITY_HASH, pretrained: bool = True) -> Path:
-    config = pilot_config()
-    task = config["task"]
+              task: str = "quality", profile: str = "smoke",
+              expected_hash: str | None = None, pretrained: bool = True) -> Path:
+    config = pilot_config(task, profile)
     training = config["training"]
     manifest = resolve_under_root(data_root, config["manifest_path"])
     manifest_hash = file_sha256(manifest)
-    if manifest_hash != expected_hash:
-        raise ValueError("K1 quality manifest hash mismatch")
+    if manifest_hash != (expected_hash if expected_hash is not None else MANIFEST_HASHES[task]):
+        raise ValueError(f"K1 {task} manifest hash mismatch")
     records = load_manifest(manifest)
     validate_manifest(records, final=True)
     train_records = get_split_records(records, task, "train")
@@ -116,7 +124,8 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
     }
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     run_dir = create_run_directory(results_root, task=task, model_name="efficientnet_b0_pilot")
-    metadata_config = dict(config, phase="pilot", pretrained_weights="IMAGENET1K_V1" if pretrained else "none")
+    metadata_config = dict(config, phase="pilot", pilot_profile=profile,
+                           pretrained_weights="IMAGENET1K_V1" if pretrained else "none")
     meta = {
         "schema_version": SCHEMA_VERSION, "run_id": run_dir.name,
         "model_name": "efficientnet_b0_pilot", "task": task, "seed": SEED,
@@ -140,10 +149,11 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
     print(f"Run: {run_dir} | train={len(train_records)}, val={len(val_records)} | {device}", flush=True)
     try:
         model = create_model(task, pretrained=pretrained).to(device)
-        freeze_early_features(model)
+        trainable_blocks = training["freeze_policy"]["last_feature_blocks"]
+        freeze_early_features(model, trainable_blocks)
         optimizer_cfg = training["optimizer"]
         optimizer = torch.optim.AdamW([
-            {"params": model.features[-1].parameters(), "lr": optimizer_cfg["backbone_lr"]},
+            {"params": model.features[-trainable_blocks:].parameters(), "lr": optimizer_cfg["backbone_lr"]},
             {"params": model.classifier.parameters(), "lr": training["learning_rate"]},
         ], weight_decay=optimizer_cfg["weight_decay"])
         best_score = -1.0
@@ -152,7 +162,7 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
             history.writerow(["epoch", "train_loss", "val_loss", "val_macro_f1", "val_accuracy"])
             for epoch in range(1, training["epochs"] + 1):
                 datasets["train"].set_epoch(epoch)
-                enter_pilot_train_mode(model)
+                enter_pilot_train_mode(model, trainable_blocks)
                 train_loss = 0.0
                 for batch in loaders["train"]:
                     if time.monotonic() - start > config["max_training_duration_seconds"]:
@@ -175,6 +185,10 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
                 if metrics["macro_f1"] > best_score:
                     best_score, best_epoch, best_rows, best_metrics = metrics["macro_f1"], epoch, rows, metrics
                     torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, checkpoint_dir / "model.pt")
+                early_stopping = training["early_stopping"]
+                if early_stopping["enabled"] and epoch - best_epoch >= early_stopping["patience"]:
+                    print(f"Early stopping: no Macro F1 improvement for {early_stopping['patience']} epochs", flush=True)
+                    break
         checkpoint = {
             "schema_version": SCHEMA_VERSION, "task": task, "architecture": REFERENCE_ARCHITECTURE,
             "class_mapping": get_class_mapping(task), "state_dict_path": "checkpoint/model.pt",
@@ -222,12 +236,15 @@ def main() -> None:
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--results-root", type=Path, default=Path("results"))
     parser.add_argument("--device", choices=["cuda", "cpu", "mps"], default="cuda")
+    parser.add_argument("--task", choices=TASKS, default="quality")
+    parser.add_argument("--profile", choices=PILOT_PROFILES, default="smoke")
     args = parser.parse_args()
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA unavailable. In Colab select a GPU runtime.")
     if args.device == "mps" and not torch.backends.mps.is_available():
         parser.error("MPS unavailable.")
-    run_pilot(args.data_root, args.results_root, torch.device(args.device))
+    run_pilot(args.data_root, args.results_root, torch.device(args.device),
+              task=args.task, profile=args.profile)
 
 
 if __name__ == "__main__":
