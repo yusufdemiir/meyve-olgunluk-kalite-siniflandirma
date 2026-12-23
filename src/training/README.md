@@ -69,3 +69,17 @@ python -m src.training.final --quality-data-root /path/to/quality-data \
 ```
 
 Mac GPU için `--device mps` kullanılır. Veri kökleri önceki `prepare_pilot_data` komutuyla hazırlanmış dondurulan train/validation dosyaları ve görev manifestini içermelidir. Sonuçlar `results/<task>/efficientnet_b0/<run_id>/` dizinleri altında tutulur. Her koşu doğrulandıktan sonra `results/k3_final_training_summary.json` güncellenir. Aynı commit, konfigürasyon, seed ve cihazla yeniden çalıştırmak doğrulanmış tamamlanmış koşuları tekrar eğitmez. Başarısız koşuların kayıtları saklanır. Eşzamanlı iki final çalıştırıcısını engelleyen `.k3-final-training.lock` dosyası normal tamamlanma veya yakalanan hata sonunda kaldırılır.
+
+## Nihai test ve K4 teslimi
+
+[Nihai test/XAI protokolü](../../docs/reports/k3_k4_test_protocol_proposal.md) ile [12 checkpoint aday kaydı](../../docs/reports/k3_test_freeze_candidate.json) test açılmadan önce ekip incelemesine sunulur. [Makine tarafından okunabilen protokol kaydı](../../docs/reports/k3_test_protocol.json) onay ve XAI örnekleme kuralını içerir. Protokol ekipçe onaylandıktan sonra iki ayrı komut kullanılır:
+
+```bash
+python -m src.training.final_test freeze --results-root results \
+  --quality-data-root /path/to/quality-data --ripeness-data-root /path/to/ripeness-data \
+  --protocol-record docs/reports/k3_test_protocol.json
+python -m src.training.final_test evaluate --results-root results \
+  --archive /path/to/K1_paylasim.zip --test-data-root /path/to/new-test-data --device cuda
+```
+
+Mac GPU için `--device mps` seçilebilir. İlk komut on iki doğrulanmış checkpoint'i, validation tahminlerini ve konfigürasyonları hash'leriyle sabitler; test görüntülerini okumadan XAI örnek ID'lerini kaydeder. İkinci komut ayrı test-only veri kökünde yalnız dondurulan test kayıtlarını çıkarır. Her koşu için `predictions_test.csv` ve `metrics_test.json` oluşturur ve `run.json` içindeki test alanlarını günceller. Validation tahminleri ve checkpoint dosyaları korunur. Yeniden çalıştırma var olan test tahmin dosyalarını doğrulayıp kullanır.

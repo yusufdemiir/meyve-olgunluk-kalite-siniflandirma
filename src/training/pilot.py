@@ -83,7 +83,9 @@ def write_json(path: Path, value: dict) -> None:
     temporary.replace(path)
 
 
-def evaluate(model, loader, device, task):
+def evaluate(model, loader, device, task, *, split="val"):
+    if split not in ("val", "test"):
+        raise ValueError("Evaluation split must be val or test")
     model.eval()
     rows = []
     loss_sum = 0.0
@@ -96,7 +98,7 @@ def evaluate(model, loader, device, task):
             for sample_id, label, values in zip(batch["sample_id"], labels.tolist(), probabilities):
                 pred = values.index(max(values))
                 rows.append(PredictionRecord(
-                    sample_id, task, "val", label, pred, values[pred], tuple(values),
+                    sample_id, task, split, label, pred, values[pred], tuple(values),
                 ))
     labels = list(get_class_mapping(task).values())
     y_true = [row.y_true for row in rows]
