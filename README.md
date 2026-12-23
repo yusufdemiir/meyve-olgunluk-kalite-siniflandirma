@@ -22,4 +22,4 @@ Depoda ortak Python doğrulayıcıları, K1 veri hazırlama ve yükleme kodu ile
 
 Mevcut geliştirme ortamında repository kökünden `python -m pytest -q -rs` ve `python -m ruff check .` çalıştırın. Testler geçici dizinlerde sentetik PNG ve CSV dosyaları üretir. Gerçek veri veya eğitim gerektirmez. PyYAML ya da PyTorch bulunmadığında ilgili testlerin atlanma nedeni pytest çıktısında açıklanır.
 
-`configs/` YAML dosyaları araştırma planıdır. Nihai eğitim için K1'in doğruladığı ve dondurduğu manifest ile validation pilotlarından çıkan eğitim ayarları gerekir. Veri kökü seçimi ve metadata kuralları [teknik sözleşmelerde](docs/contracts.md) yer alır.
+`configs/` YAML dosyaları araştırma planıdır. K1 veri sürümü `k1-candidate-v1` ekipçe kabul edildi. [Dondurulan manifestlerin hash'leri ve kabul edilen sınırlılıklar](docs/decisions.md#approved--k1-veri-s%C3%BCr%C3%BCm%C3%BC-ve-split-dondurma) kayıtlıdır. Nihai eğitim için K3'ün validation pilotlarından çıkan eğitim ayarları gerekir. Veri kökü seçimi ve metadata kuralları [teknik sözleşmelerde](docs/contracts.md) yer alır.

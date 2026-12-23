@@ -33,7 +33,7 @@ def test_yaml_plans():
     for name, task in (("ripeness", "ripeness"), ("quality", "quality"), ("ablation", "quality")):
         config = load_config(_CONFIG_DIR / f"{name}.yaml")
         assert config["task"] == task and config["input_resolution"] == 224
-        assert config["dataset_version"] is None
+        assert config["dataset_version"] == "k1-candidate-v1"
         if name == "ablation":
             assert config["ablation_resolutions"] == [128, 224, 384]
 

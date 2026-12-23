@@ -1,7 +1,7 @@
 # Relative data_root and output_root are resolved from the repository root.
-# manifest_path is relative to data_root. K1 publishes the final version and path.
+# manifest_path is relative to data_root. Frozen K1 version: docs/decisions.md.
 task: quality
-dataset_version: null
+dataset_version: k1-candidate-v1
 data_root: data
 manifest_path: splits/quality.csv
 output_root: results

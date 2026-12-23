@@ -7,7 +7,7 @@ K2'nin [baseline kaynakları](../../src/baselines/) ile [validation protokolü](
 ## K1 verisini açma
 
 1. Release sayfasındaki `K1_paylasim.zip` dosyasını çalışma alanına açın. `BASLA_BURADAN.txt` dosyasındaki K1 kurulum ve veri doğrulama adımlarını kullanın.
-2. Birleşik kaynak manifesti `K1_paylasim/k1_teslim_adayi/manifest.csv`, görüntü kökü ise `K1_paylasim/data/kullanilacak_veriler/`. Aday sürüm `k1-candidate-v1` 3.087 aktif kayıt içerir. Nihai veri kabulü ekipçe kaydedilir.
+2. Birleşik kaynak manifesti `K1_paylasim/k1_teslim_adayi/manifest.csv`, görüntü kökü ise `K1_paylasim/data/kullanilacak_veriler/`. 3.087 aktif kayıt içeren `k1-candidate-v1` sürümü ekip tarafından nihai deneyler için dondurulmuştur. [Onay kaydı ve manifest hash'leri](../decisions.md#approved--k1-veri-s%C3%BCr%C3%BCm%C3%BC-ve-split-dondurma).
 3. K2 validation komutlarını devir paketindeki `BASLA_BURADAN.md` üzerinden çalıştırın. Mevcut K2 komutları, orijinal birleşik manifesti ve onun yanındaki `dataset.py` modülünü kullanır.
 
 ## Görev manifestlerini hazırlama
@@ -18,10 +18,10 @@ K3/K4 tarafından kullanılan ortak manifest doğrulayıcısı dosya başına te
 python -m src.data.k1.export_manifests \
   --manifest /path/to/K1_paylasim/k1_teslim_adayi/manifest.csv \
   --manifest-sha256 89b290723302f399a85b1b3e09a693ddda4c7d2915eb2e8b4f47d9c55e221783 \
-  --output-dir data/splits
+  --output-dir /path/to/K1_paylasim/data/kullanilacak_veriler/splits
 ```
 
-`data/splits/` altında `ripeness.csv`, `quality.csv` ve kaynak ve türetilen CSV hash'lerini içeren `manifest_hashes.json` üretilir. Görüntü kökünü K1 paketine göre ayrıca verin. Eğitim ayarlarında veri sürümü ve manifest yolu ekip onayından sonra doldurulur.
+Örnekte çalışma veri kökünün `splits/` dizininde `ripeness.csv`, `quality.csv` ve kaynak ve türetilen CSV hash'lerini içeren `manifest_hashes.json` üretilir. Hash'leri [onay kaydındaki](../decisions.md#approved--k1-veri-s%C3%BCr%C3%BCm%C3%BC-ve-split-dondurma) değerlerle doğrulayın. YAML planlarındaki manifest yolları veri köküne göre çözülür. Gerçek veri kökünü `P24_DATA_ROOT` ya da çalışma ayarıyla `olgunluk/`, `kalite/` ve türetilen `splits/` dizinlerini içeren çalışma dizinine yönlendirin. Eğitim planlarında sürüm `k1-candidate-v1` olarak kaydedildi.
 
 ## Veri hazırlama kodunu çalıştırma
 
