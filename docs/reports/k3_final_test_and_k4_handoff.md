@@ -87,6 +87,8 @@ Kalite referansında 167/169 doğru tahmin ölçüldü. Sınıflandırma başar�
 
 12/12 run tamamlandı. Her olgunluk run'ında 292/292, her kalite run'ında 169/169 test tahmini manifestle eşleşti (toplam 2.397 tahmin). Test metrikleri prediction CSV'lerden yeniden hesaplanıp run metadata ve `metrics_test.json` ile karşılaştırıldı. Dondurulan checkpoint, konfigürasyon ve validation dosya hash'leri tekrar doğrulandı. Önceki K3 test hazırlığında 159 yazılım testi geçti; yerel ortamda `scikit-image` eksikliği bulunan üç K2 test modülü dışarıda tutuldu.
 
+Teslim ZIP'indeki özet ve eğitim geçmişi CSV'lerinde ortak CSV sözleşmesine uygun LF satır sonu kullanılır. Dondurulan checkpoint, validation tahminleri, orijinal görev manifestleri ve test tahminleri özgün dosya baytlarıyla paketlenir.
+
 K4, paket içindeki `<task>/efficientnet_b0/<run_id>` dizinine işaret eden `src.models.efficientnet.load_checkpoint(run_dir)` ile ağı yeniden kurabilir. `make_preprocessing(metadata["preprocessing_config"])` ile aynı görüntü dönüşümünü elde eder. Grad-CAM için hedef `model.features[-1]` ve orijinal tahmin sınıfıdır; açıklama sırasında gradyan hesabı açık tutulur. K1 gerçek görüntü dosyaları için [frozen veri release'i](https://github.com/yusufdemiir/meyve-olgunluk-kalite-siniflandirma/releases/tag/k1-veri-v1) kullanılır. Model dosyaları Git'e dahil edilmez.
 
 K4, test görüntülerinin ayrı çalışma kökünü kendi ortamında K1 release ZIP'inden yeniden hazırlamak için repo kökünde aşağıdaki komutu kullanabilir. Hedef dizin yeni bir dizin olmalıdır; araç release, manifest ve her test görüntüsünün hash'ini doğrular.
