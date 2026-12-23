@@ -21,3 +21,25 @@ python -m src.training.pilot --data-root /path/to/new-data --device cuda
 ```
 
 Her koşunun çıktısı ayrı bir `results/quality/efficientnet_b0_pilot/<run_id>/` klasöründedir. Colab'da bu klasörün ZIP'i indirilebilir. Eğitim sonucu olarak yalnız tamamlanmış gerçek koşular değerlendirilir.
+
+## Parametre pilotları ve olgunluk
+
+[İkinci K3 pilot raporu](../../docs/reports/k3_validation_pilots.md) kalite parametre karşılaştırmasını, seçilen ayarları ve olgunluk pilotunu içerir.
+
+Kalitenin üç kontrollü pilotu:
+
+```bash
+python -m src.training.pilot --task quality --profile reference --data-root /path/to/quality-data --device cuda
+python -m src.training.pilot --task quality --profile lower_lr --data-root /path/to/quality-data --device cuda
+python -m src.training.pilot --task quality --profile deeper --data-root /path/to/quality-data --device cuda
+```
+
+Uzun kalite pilotu ve bağımsız olgunluk pilotu:
+
+```bash
+python -m src.training.pilot --task quality --profile reference --epochs 10 --data-root /path/to/quality-data --device cuda
+python -m src.training.prepare_pilot_data --task ripeness --archive /path/to/K1_paylasim.zip --data-root /path/to/ripeness-data
+python -m src.training.pilot --task ripeness --profile reference --epochs 6 --data-root /path/to/ripeness-data --device cuda
+```
+
+Mac GPU için `--device mps` seçilir. `smoke` varsayılan profili önceki iki epoch'luk ilk pilotu çalıştırmaya devam eder. `reference`, `lower_lr` ve `deeper` profillerinin ortak epoch üst sınırı 6 ve erken durdurma sabrı 3'tür. `--epochs` yalnız epoch bütçesini değiştirir. Sonuç ve checkpoint'ler görev bazında ayrı run dizinlerinde saklanır.
