@@ -34,4 +34,4 @@ Preprocessing, checkpoint metadata'sındaki boyutu, letterbox rengini ve ImageNe
 
 ## Test değerlendirme durumu
 
-[Deney protokolünün](../experiment_protocol.md) test öncesi dondurma gereksinimi nedeniyle [K4 XAI önerisi](k3_k4_test_protocol_proposal.md) incelemeye sunulmuştur. Test için karar kaydında onay beklendiğinde K3'ün [test çalıştırıcısı](../../src/training/final_test.py) test görüntülerini çıkarmaz ve test tahminleri üretmez. Onay kaydından sonra 12 run'ın hash'leri sabitlenir, test tahminleri ve metrikleri üretilerek teslim paketi güncellenir.
+[Deney protokolünün](../experiment_protocol.md) test öncesi dondurma gereksinimi kapsamında [K4 XAI protokolü](k3_k4_test_protocol_proposal.md) ekip adına onaylandı. 12 modelin hash'leri testten önce [nihai dondurma kaydında](k3_test_freeze.json) sabitlendi. [Nihai test ve K4 teslim raporu](k3_final_test_and_k4_handoff.md) tamamlanmış test tahminleri, metrikler ve güncel teslim paketini belgeler. Bu belgedeki test öncesi paket geçmiş teslim kaydıdır.

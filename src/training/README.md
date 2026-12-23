@@ -83,3 +83,5 @@ python -m src.training.final_test evaluate --results-root results \
 ```
 
 Mac GPU için `--device mps` seçilebilir. İlk komut on iki doğrulanmış checkpoint'i, validation tahminlerini ve konfigürasyonları hash'leriyle sabitler; test görüntülerini okumadan XAI örnek ID'lerini kaydeder. İkinci komut ayrı test-only veri kökünde yalnız dondurulan test kayıtlarını çıkarır. Her koşu için `predictions_test.csv` ve `metrics_test.json` oluşturur ve `run.json` içindeki test alanlarını günceller. Validation tahminleri ve checkpoint dosyaları korunur. Yeniden çalıştırma var olan test tahmin dosyalarını doğrulayıp kullanır.
+
+Onaylı [dondurma kaydı](../../docs/reports/k3_test_freeze.json) ve [tamamlanan K3 nihai test/K4 teslim raporu](../../docs/reports/k3_final_test_and_k4_handoff.md) on iki modelin gerçek test sonuçlarını, XAI referans checkpoint'lerini ve teslim dosyalarını belgeler.
