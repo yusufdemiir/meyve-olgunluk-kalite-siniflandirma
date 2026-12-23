@@ -25,7 +25,7 @@ Başka bir role ait modüllerde değişiklik için ilgili sahipten izin alın. O
 
 K4 entegrasyon testlerine katkı verir. Ortak dosya değişiklikleri entegrasyon sorumlusunun incelemesinden geçer. Teknik raporların yeri [docs/reports](reports/README.md).
 
-Her geliştirici kendi görevine özgü bağımlılıkları çalışma ortamında doğrular. K3, gerçek geliştirme sırasında Colab/CUDA ortam doğrulamasından sorumludur. Colab doğrulaması henüz yapılmadı.
+Her geliştirici kendi görevine özgü bağımlılıkları çalışma ortamında doğrular. K3 Colab/CUDA ortamını [kalite pilotunda](reports/k3_first_quality_pilot.md) doğruladı ve 12 nihai modelin [test ve K4 teslimini](reports/k3_final_test_and_k4_handoff.md) tamamladı.
 
 ## Teslim bağımlılıkları
 

@@ -1,0 +1,31 @@
+{
+  "approved": true,
+  "approval_note": "Proje sorumlusu ekip adına önerilen XAI protokolünü açıkça onayladı ve 12 modelin nihai test değerlendirmesinin başlatılmasını istedi.",
+  "dataset_version": "k1-candidate-v1",
+  "k2_protocol_reference": "docs/reports/k2_experiment_protocol.md",
+  "k2_protocol_sha256": "fc20d9f272ca472e519b605553570ea60abf3c5eaccb372551a06850c74635ae",
+  "k3_protocol_reference": "docs/reports/k3_k4_test_protocol_proposal.md",
+  "metrics": {
+    "split": "test",
+    "decision_rule": "argmax_first_central_index",
+    "macro_average": "all_central_classes",
+    "zero_division": 0,
+    "quadratic_weighted_kappa": "central_class_order",
+    "confusion_matrix_order": "true_rows_predicted_columns",
+    "seed_std": "sample"
+  },
+  "xai_protocol": {
+    "reference_resolution": 224,
+    "reference_selection": "highest_validation_macro_f1_then_lowest_seed",
+    "gradcam_layer": "model.features[-1]",
+    "gradcam_target": "original_predicted_class",
+    "sample_seed": 42,
+    "samples_per_class": 10,
+    "sample_selection": "sorted_sample_ids_stratified_without_replacement",
+    "mask_annotation": "manual_visible_lesion_and_fruit_surface_blind_to_predictions",
+    "mask_control": "equal_area_same_shape_random_translation_within_fruit_excluding_lesions",
+    "mask_fill_rgb": [128, 128, 128],
+    "mask_score": "original_true_class_softmax_minus_masked_true_class_softmax",
+    "unusable_masks": "exclude_from_paired_mask_analysis_and_report_reason"
+  }
+}
