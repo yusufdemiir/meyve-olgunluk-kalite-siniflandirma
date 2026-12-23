@@ -1,8 +1,9 @@
 {
-  "approved": false,
-  "approval_note": "",
+  "approved": true,
+  "approval_note": "Proje sorumlusu ekip adına önerilen XAI protokolünü açıkça onayladı ve 12 modelin nihai test değerlendirmesinin başlatılmasını istedi.",
   "dataset_version": "k1-candidate-v1",
   "k2_protocol_reference": "docs/reports/k2_experiment_protocol.md",
+  "k2_protocol_sha256": "fc20d9f272ca472e519b605553570ea60abf3c5eaccb372551a06850c74635ae",
   "k3_protocol_reference": "docs/reports/k3_k4_test_protocol_proposal.md",
   "metrics": {
     "split": "test",

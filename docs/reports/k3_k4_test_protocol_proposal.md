@@ -1,10 +1,10 @@
-# K3 nihai test ve K4 XAI protokolü önerisi
+# K3 nihai test ve onaylanan K4 XAI protokolü
 
 ## Test öncesi durum
 
 [Deney protokolü](../experiment_protocol.md), nihai test değerlendirmesinden önce model/checkpoint, preprocessing, K2 SVM karar kuralı, CLIP prompt seti ve K4 XAI analiz protokolünün sabitlenmesini gerektirir. K1 veri sürümü ekipçe onaylandı. K2'nin SVM karar kuralı, kalibrasyon politikası ve CLIP prompt seti [K2 deney raporunda](k2_experiment_protocol.md) kayıtlı. K3'ün on iki nihai checkpoint'i [K3 eğitim raporunda](k3_final_training_results.md) belgelendi.
 
-Bu belge K4'ün incelemesine sunulan bir öneridir. K4/proje sorumlusu onayı kayıt altına alındıktan sonra test değerlendirme protokolü dondurulur. Aşağıdaki seçimler validation ölçümleri ve dondurulmuş manifest metadata'sı üzerinden yapılır.
+Proje sorumlusu bu XAI protokolünü ekip adına açıkça onayladı ve 12 modelin nihai test değerlendirmesine geçilmesini istedi. Onay ve metrik kuralları [k3_test_protocol.json](k3_test_protocol.json) dosyasında kayıtlıdır. Aşağıdaki seçimler test görüntüleri açılmadan önce validation ölçümleri ve dondurulmuş manifest metadata'sı üzerinden yapılır.
 
 ## K3 test değerlendirmesi
 
@@ -14,7 +14,7 @@ Bu belge K4'ün incelemesine sunulan bir öneridir. K4/proje sorumlusu onayı ka
 - Olgunlukta her koşu 292, kalitede her koşu 169 test kaydına birebir karşılık gelir. Test dosyaları validation dosyalarından ayrıdır.
 - Accuracy, Macro F1, Macro Precision, Macro Recall, sınıf bazlı precision/recall/F1/destek, confusion matrix ve QWK hesaplanır. Macro ortalamaya tüm merkezi sınıflar dahildir. Sıfır paydada 0 kullanılır. QWK tanımsızsa null ile raporlanır. Confusion matrix satırları gerçek, sütunları tahmin edilen sınıfı gösterir. Üç seed üzerinden ortalama ve örneklem standart sapması hesaplanır.
 
-## K4 açıklanabilirlik önerisi
+## Onaylanan K4 açıklanabilirlik protokolü
 
 1. **Model seçimi.** XAI referansı her görevde 224 px koşuları arasındaki en yüksek validation Macro F1 checkpoint'idir. Eşitlikte en küçük seed kullanılır. Olgunluk referansı seed 123, run `a0183829a89346efbfb2397bd1d3e2dd`; kalite referansı seed 42, run `f1c41bb932f94329b443ec15294c178a`. Test sonucu bu seçimi değiştirmez.
 2. **Grad-CAM.** EfficientNet-B0'ın `model.features[-1]` son özellik katmanı hedeflenir. Her görsel için modelin özgün görüntüdeki tahmin sınıfı kullanılır. K1'in gerçek çalışma görüntüsü ve checkpoint'teki preprocessing kullanılır. Kalitede leke maskeleme örneklemi ile olgunlukta her sınıftan 10 örnek, seed 42 ile sınıf katmanlı olarak örneklenir. Her görev için ayrı `random.Random(42)` oluşturulur, merkezi sınıf sırasıyla artan sample ID listesinden tekrarsız seçim yapılır. Örnek ID listesi test tahminlerinden önce belirlenir. Yanlış tahminlerin hata analizi, dondurulmuş modellerin sonuçları saklandıktan sonra yürütülür.
