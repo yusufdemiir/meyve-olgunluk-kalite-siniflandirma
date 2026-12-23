@@ -7,6 +7,7 @@ pytest.importorskip("torchvision")
 pytest.importorskip("sklearn")
 
 from src.common.artifacts import validate_run_outputs
+from src.common.config import load_config, validate_training_config
 from src.common.manifest import calculate_manifest_hash
 from src.common.predictions import load_predictions
 from src.models.efficientnet import create_model, enter_pilot_train_mode, freeze_early_features, load_checkpoint
@@ -89,3 +90,18 @@ def test_four_feature_blocks_profile():
     config = pilot_config("ripeness", "deep4")
     assert config["training"]["freeze_policy"]["last_feature_blocks"] == 4
     assert config["training"]["learning_rate"] == pilot_config("ripeness", "reference")["training"]["learning_rate"]
+
+
+def test_final_training_plans_preserve_measured_settings():
+    from pathlib import Path
+
+    config_dir = Path(__file__).resolve().parents[2] / "configs"
+    quality = load_config(config_dir / "quality.yaml")
+    ripeness = load_config(config_dir / "ripeness.yaml")
+    ablation = load_config(config_dir / "ablation.yaml")
+    for config in (quality, ripeness, ablation):
+        validate_training_config(config)
+    assert quality["training"] == pilot_config("quality", "reference", epochs=10)["training"]
+    assert ripeness["training"] == pilot_config("ripeness", "deeper", epochs=10)["training"]
+    assert ablation["training"] == quality["training"]
+    assert ablation["ablation_resolutions"] == [128, 224, 384]

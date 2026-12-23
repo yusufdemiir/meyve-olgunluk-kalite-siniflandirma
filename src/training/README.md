@@ -43,3 +43,17 @@ python -m src.training.pilot --task ripeness --profile reference --epochs 6 --da
 ```
 
 Mac GPU için `--device mps` seçilir. `smoke` varsayılan profili önceki iki epoch'luk ilk pilotu çalıştırmaya devam eder. `reference`, `lower_lr` ve `deeper` profillerinin ortak epoch üst sınırı 6 ve erken durdurma sabrı 3'tür. `--epochs` yalnız epoch bütçesini değiştirir. Sonuç ve checkpoint'ler görev bazında ayrı run dizinlerinde saklanır.
+
+## Olgunluk parametre seçimi
+
+[Olgunluk optimizasyonu ve nihai K3 ayarları](../../docs/reports/k3_ripeness_tuning_and_final_parameters.md) farklı katman dondurma seçeneklerini, train sınıf ağırlıklandırmasını ve iki seed'li validation karşılaştırmasını belgeler.
+
+```bash
+python -m src.training.pilot --task ripeness --profile deeper --seed 42 --epochs 6 --data-root /path/to/ripeness-data --device cuda
+python -m src.training.pilot --task ripeness --profile deep4 --seed 42 --epochs 6 --data-root /path/to/ripeness-data --device cuda
+python -m src.training.pilot --task ripeness --profile deep4 --seed 42 --epochs 6 --class-weighting --data-root /path/to/ripeness-data --device cuda
+python -m src.training.pilot --task ripeness --profile deeper --seed 123 --epochs 10 --data-root /path/to/ripeness-data --device cuda
+python -m src.training.pilot --task ripeness --profile deep4 --seed 123 --epochs 10 --data-root /path/to/ripeness-data --device cuda
+```
+
+`deep4` son dört özellik bloğunu, `deeper` son iki bloğu eğitir. Varsayılan loss ağırlıksız cross entropy'dir. `--class-weighting` seçeneği yalnız train sınıf frekanslarından hesaplanan dengeli ağırlıkları eğitim loss'una ekler. Validation loss her iki koşulda da ağırlıksızdır. `--seed` model eğitimi ve train artırmasını kontrol eder; K1 split değiştirilmez.
