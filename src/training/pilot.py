@@ -1,4 +1,4 @@
-"""K3 EfficientNet-B0 pilots on frozen K1 train/validation data."""
+"""K3 EfficientNet-B0 train/validation loop and pilot entry point."""
 
 import argparse
 import csv
@@ -78,7 +78,9 @@ def balanced_class_weights(train_records, task: str) -> list[float]:
 
 
 def write_json(path: Path, value: dict) -> None:
-    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    temporary.replace(path)
 
 
 def evaluate(model, loader, device, task):
@@ -113,10 +115,42 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
               epochs: int | None = None,
               seed: int = SEED, class_weighting: bool = False,
               expected_hash: str | None = None, pretrained: bool = True) -> Path:
-    if type(seed) is not int or seed not in TRAINING_SEEDS:
-        raise ValueError(f"Pilot seed must be one of {TRAINING_SEEDS}")
     config = pilot_config(task, profile, epochs=epochs)
+    return run_training(
+        config, data_root, results_root, device, seed=seed, phase="pilot",
+        profile=profile, class_weighting=class_weighting,
+        expected_hash=expected_hash, pretrained=pretrained,
+    )
+
+
+def training_metadata_config(config: dict, *, phase: str, pretrained: bool,
+                             profile: str | None = None, weight_values: list[float] | None = None) -> dict:
+    metadata = dict(
+        config, phase=phase,
+        pretrained_weights="IMAGENET1K_V1" if pretrained else "none",
+        training_loss={"name": "cross_entropy",
+                       "class_weighting": "balanced" if weight_values is not None else "none",
+                       "class_weights": weight_values},
+    )
+    if profile is not None:
+        metadata["pilot_profile"] = profile
+    return metadata
+
+
+def run_training(config: dict, data_root: Path, results_root: Path, device: torch.device, *,
+                 seed: int, phase: str, profile: str | None = None,
+                 class_weighting: bool = False, expected_hash: str | None = None,
+                 pretrained: bool = True) -> Path:
+    """Train one fresh model, select on validation, and verify its checkpoint."""
+    if type(seed) is not int or seed not in TRAINING_SEEDS:
+        raise ValueError(f"Training seed must be one of {TRAINING_SEEDS}")
+    if phase not in ("pilot", "final"):
+        raise ValueError(f"Unknown training phase: {phase}")
+    validate_training_config(config)
+    task = config["task"]
     training = config["training"]
+    if training["preprocessing"]["size"] != [config["input_resolution"]] * 2:
+        raise ValueError("Preprocessing size must match the configured input resolution")
     manifest = resolve_under_root(data_root, config["manifest_path"])
     manifest_hash = file_sha256(manifest)
     if manifest_hash != (expected_hash if expected_hash is not None else MANIFEST_HASHES[task]):
@@ -142,16 +176,13 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
         for split, ds in datasets.items()
     }
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    run_dir = create_run_directory(results_root, task=task, model_name="efficientnet_b0_pilot")
-    metadata_config = dict(
-        config, phase="pilot", pilot_profile=profile,
-        pretrained_weights="IMAGENET1K_V1" if pretrained else "none",
-        training_loss={"name": "cross_entropy", "class_weighting": "balanced" if class_weighting else "none",
-                       "class_weights": weight_values},
-    )
+    model_name = "efficientnet_b0_pilot" if phase == "pilot" else REFERENCE_ARCHITECTURE
+    run_dir = create_run_directory(results_root, task=task, model_name=model_name)
+    metadata_config = training_metadata_config(config, phase=phase, pretrained=pretrained,
+                                              profile=profile, weight_values=weight_values)
     meta = {
         "schema_version": SCHEMA_VERSION, "run_id": run_dir.name,
-        "model_name": "efficientnet_b0_pilot", "task": task, "seed": seed,
+        "model_name": model_name, "task": task, "seed": seed,
         "input_resolution": [config["input_resolution"]] * 2,
         "dataset_version": config["dataset_version"], "split_manifest_hash": manifest_hash,
         "git_commit": commit, "config": metadata_config, "training_duration_seconds": None,
@@ -169,7 +200,8 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
     checkpoint_dir = run_dir / "checkpoint"
     checkpoint_dir.mkdir()
     start = time.monotonic()
-    print(f"Run: {run_dir} | train={len(train_records)}, val={len(val_records)} | {device}", flush=True)
+    print(f"Run: {run_dir} | {task} {config['input_resolution']}px seed={seed} | "
+          f"train={len(train_records)}, val={len(val_records)} | {device}", flush=True)
     try:
         model = create_model(task, pretrained=pretrained).to(device)
         loss_weights = torch.tensor(weight_values, dtype=torch.float32, device=device) if weight_values is not None else None
@@ -205,6 +237,8 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
                     train_loss_weight += batch_weight
                 train_loss /= train_loss_weight
                 metrics, rows = evaluate(model, loaders["val"], device, task)
+                if time.monotonic() - start > config["max_training_duration_seconds"]:
+                    raise TimeoutError("Training time limit")
                 history.writerow([epoch, train_loss, metrics["loss"], metrics["macro_f1"], metrics["accuracy"]])
                 stream.flush()
                 print(f"Epoch {epoch}: train_loss={train_loss:.4f}, val_loss={metrics['loss']:.4f}, "
@@ -236,6 +270,8 @@ def run_pilot(data_root: Path, results_root: Path, device: torch.device, *,
             rtol=1e-4, atol=1e-6,
         )
         match_predictions(records, best_rows, task=task, split="val")
+        if time.monotonic() - start > config["max_training_duration_seconds"]:
+            raise TimeoutError("Training time limit")
         save_predictions(run_dir / "predictions_val.csv", best_rows)
         write_json(run_dir / "metrics.json", best_metrics | {"best_epoch": best_epoch, "checkpoint_reload_verified": True})
         meta.update(
