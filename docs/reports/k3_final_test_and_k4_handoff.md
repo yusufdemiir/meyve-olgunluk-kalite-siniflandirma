@@ -77,7 +77,16 @@ Kalite referansında 167/169 doğru tahmin ölçüldü. Sınıflandırma başar�
 
 ## 6. K4 teslim içeriği ve doğrulama
 
-Teslim ZIP'i ve SHA-256 doğrulama dosyası [k3-test-v1 GitHub release'inde](https://github.com/yusufdemiir/meyve-olgunluk-kalite-siniflandirma/releases/tag/k3-test-v1) dağıtılır. ZIP'in SHA-256 değeri `41f70e67fc4aa27ceb1d24b92cda7a4388db7c767f8a8098f5aca465281e12e4` ve boyutu 181515231 bayttır. Repo kökünde `results/` altına açıldığında koşular mevcut artefakt yerleşimine uygun dizinlerde bulunur.
+Teslim ZIP'i ve SHA-256 doğrulama dosyaları [k3-test-v1 GitHub release'inde](https://github.com/yusufdemiir/meyve-olgunluk-kalite-siniflandirma/releases/tag/k3-test-v1) dağıtılır. ZIP'in SHA-256 değeri `41f70e67fc4aa27ceb1d24b92cda7a4388db7c767f8a8098f5aca465281e12e4` ve boyutu 181515231 bayttır. Tek dosya yüklemesi zaman aşımına uğradığı için orijinal ZIP on parçaya ayrıldı. Tüm `.part01`–`.part10`, `.sha256` ve `.parts.sha256` dosyalarını aynı dizine indirin. macOS/Linux üzerinde bu dizinde aşağıdaki komutlarla arşivi doğrulayın, birleştirin ve proje sonuç dizinine açın.
+
+```bash
+shasum -a 256 -c k3-k4-final-handoff.zip.parts.sha256
+cat k3-k4-final-handoff.zip.part[0-9][0-9] > k3-k4-final-handoff.zip
+shasum -a 256 -c k3-k4-final-handoff.zip.sha256
+unzip k3-k4-final-handoff.zip -d /path/to/repo/results
+```
+
+Windows'ta Python ile parçalar sırayla birleştirilebilir. SHA-256 değeri `hashlib.sha256` ile aynı değerle karşılaştırıldıktan sonra arşiv `results/` altında açılır. Arşiv içindeki koşular mevcut artefakt yerleşimine uygun dizinlerde bulunur.
 
 `k3-k4-final-handoff.zip` paketinde aşağıdakiler yer alır.
 
